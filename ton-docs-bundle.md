@@ -1,0 +1,1274 @@
+TON (The Open Network) — documentation bundle from docs.ton.org (official docs, github.com/ton-blockchain/docs)
+Pages: start-here, foundations/overview, foundations/shards (Infinite Sharding Paradigm + hypercube routing),
+foundations/config. Served from docs.ton.org/llms/ markdown endpoints.
+-----
+
+===== TON-docs/start-here.md =====
+# Start here (https://docs.ton.org/llms/start-here/content.md)
+
+
+
+The documentation is organized by layers of detail, with lower-level details appearing later on the sidebar on the left.
+
+|                        |                                                                                                                                                               |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Onboarding             | Overview of the basic tools to onboard in TON: from AI and wallets to explorers and analytics.                                                                |
+| Nodes                  | Guides for running TON infrastructure: nodes, validators, staking setups, and related tooling.                                                                |
+| Applications           | Tools and guides for building user-facing dApps: SDKs, TON Connect, and guides on monitoring and processing blockchain transactions in business applications. |
+| APIs                   | Options for reading TON data and interacting with it from the off-chain world.                                                                                |
+| Smart contracts        | Working with the most popular standardized contracts and guides on developing new smart contracts.                                                            |
+| Tolk language          | Reference documentation for the official TON smart contract language.                                                                                         |
+| TON Virtual Machine    | Description of the low-level language that runs smart-contracts, and details of the runtime.                                                                  |
+| Blockchain foundations | Comprehensive description of the blockchain. Includes web version of whitepapers.                                                                             |
+| Legacy languages       | Documentation for older TON languages kept for maintaining older contracts and understanding historical tooling.                                              |
+| Contributing           | Documentation on writing this documentation.                                                                                                                  |
+
+<Callout type="caution">
+  This is a condensed description of TON. The rest of the documentation may assume that all of this is already known to the reader.
+</Callout>
+
+## TON overview [#ton-overview]
+
+*TON* is a [blockchain](https://en.wikipedia.org/wiki/Blockchain). It provides a distributed platform for storing data and code, as well as running computations, all the ingredients to host applications. Roughly speaking, it works as if it were a single server executing all the code. The hosted applications are called *smart-contracts*.
+
+The platform runs on a set of servers, called [nodes](https://docs.ton.org/llms/nodes/overview/content.md). Most important type of nodes, *validators*, are owned by individuals or organizations with a [large stake in TON and great interest](https://docs.ton.org/llms/nodes/staking/overview/content.md) in keeping the platform safe, fair, and operational. Validators have to reach [consensus](https://en.wikipedia.org/wiki/Consensus_\(computer_science\)) on the state of the blockchain. Typically, the process takes below a second to reach [transaction finality](https://docs.ton.org/llms/applications/payments/overview/content.md), a time to mint a new block.
+
+## Network communication [#network-communication]
+
+The nodes that run the blockchain interact via the [ADNL](https://docs.ton.org/llms/foundations/whitepapers/ton/content.md) protocol. User-facing applications usually use [servers](https://docs.ton.org/llms/api/overview/content.md) that proxy JSON HTTP requests into the ADNL network. The official version of such a proxy server is provided by the [liteserver](https://docs.ton.org/llms/nodes/overview/content.md) software. There are public instances of liteserver, so developers are not required to host one on their own servers.
+
+## Gram and fees [#gram-and-fees]
+
+*Gram* (GRAM) is the TON's primary [cryptocurrency](https://en.wikipedia.org/wiki/Cryptocurrency). It is used to pay for the execution of smart contracts, the storage of their data, and network traffic. Such payments are called [fees](https://docs.ton.org/llms/foundations/fees/content.md).
+
+## Mainnet and testnet [#mainnet-and-testnet]
+
+There are two instances of TON blockchain: mainnet and testnet.
+
+*Mainnet* is the "real" network. It's where actual payments in Gram are made. Applications use the mainnet by default.
+
+The other network is *testnet*, and it is used by TON developers to check that their applications work correctly before deploying them to mainnet. It uses "test coins" that barely have any value.
+
+Usually, when the TON blockchain gets an update, it is first deployed to testnet, and then to mainnet after a brief period of testing, so sometimes they may run different software. Also, their [configuration](https://docs.ton.org/llms/foundations/config/content.md), availability, and throughput might be different.
+
+## Workchains and shards [#workchains-and-shards]
+
+<Callout type="note" title="Key term: workchain">
+  A *workchain* is a TON blockchain with its own rules and account space. The *masterchain* holds global configuration and system smart contracts, while the *basechain* host most accounts and user space smart contracts and can be split into shardchains for scalability. In future there might be new workchains with there own set of rules and logic. Practical note: [addresses](https://docs.ton.org/llms/foundations/addresses/overview/content.md) include the workchain ID, and most apps use workchain 0 (basechain).
+</Callout>
+
+Each network is split into [workchains](https://docs.ton.org/llms/foundations/shards/content.md) that can freely interact with each other, but their implementations may differ significantly.
+
+At the moment, there are two workchains: *basechain* (`workchain_id = 0`) for regular use, and a very similar *masterchain* (`workchain_id = -1`) for TON's [internal](https://docs.ton.org/llms/applications/payments/overview/content.md) [bookkeeping](https://docs.ton.org/llms/foundations/system/content.md). The masterchain follows mostly the same rules, except that using it is more expensive to limit the amount of traffic that interferes with TON's internals.
+
+To be freely scalable, each workchain is split into *shards*. The number of shards is [determined dynamically](https://docs.ton.org/llms/foundations/shards/content.md) based on the current network load. Internally, every shard is implemented as a separate blockchain. Except for increased latency, the effect on the user-facing code is minimal.
+
+## Accounts [#accounts]
+
+It's easiest to visualize the blockchain as a set of [accounts](https://docs.ton.org/llms/foundations/addresses/overview/content.md). Each account has an address and a status.
+
+### Account statuses [#account-statuses]
+
+Over its lifetime, an account changes its [status](https://docs.ton.org/llms/foundations/status/content.md) among four values:
+
+* `nonexist`: There wasn't a single operation with the account, or it was removed. It has neither a balance, nor code.
+* `uninit`: If some Gram is transferred to an account, it now exists, but there is still no smart contract code on it. It now has a balance.
+* `active`: After a deploy message (see below) with code and initial data is sent to an account, it becomes active and can process other messages. It now has a balance, code, and internal state.
+* `frozen`: If an account is overdue on its [storage fees](https://docs.ton.org/llms/foundations/fees/content.md), it will be frozen until the fees are paid. If the overdue amount reaches a maximum limit specified by the blockchain, the account goes completely bankrupt, is removed, and ceases to exist.
+
+### Smart contracts [#smart-contracts]
+
+The *code* on an active account is a smart contract. The term *contract* is often used for an account that holds the code.
+
+<Image src="/images/states.png" darkSrc="/images/states-dark.png" alt="Statuses overview" />
+
+### Account addresses [#account-addresses]
+
+The [internal address](https://docs.ton.org/llms/foundations/addresses/overview/content.md) of an account is a pair of two numbers: its workchain ID and a 256-bit number. It may be displayed in the [raw format](https://docs.ton.org/llms/foundations/addresses/formats/content.md) (e.g., `0:4098805d2272a61b375350c6b2f5faaaf27c8267d8e7521ff2045104fdc7de76`), but is usually shown in a user-friendly format (e.g., `UQBKgXCNLPexWhs2L79kiARR1phGH1LwXxRbNsCFF9doczSI`).
+
+## Messages [#messages]
+
+Addresses specify where [messages](https://docs.ton.org/llms/foundations/messages/overview/content.md) should be delivered. There are three types of messages:
+
+* [internal](https://docs.ton.org/llms/foundations/messages/internal/content.md) messages are sent between accounts;
+* [incoming external](https://docs.ton.org/llms/foundations/messages/external-in/content.md) messages are sent from code outside the blockchain to a contract;
+* [outgoing external](https://docs.ton.org/llms/foundations/messages/external-out/content.md) messages are broadcast to the external network; somewhat similar to adding them into the globally available list of all outgoing external messages that ever happened.
+
+Every internal message should have some Gram attached to it so that it can pay for the cost of handling it. External messages cannot have Gram attached to them because they come from or go to "outside" the blockchain, where Gram does not exist.
+
+Incoming external messages come from an external address, and outgoing external messages go to an external address.
+
+## `StateInit` [#stateinit]
+
+The *state* of the account changes only when it handles messages. Messages also change the account's balance. An account is `active` when it has a state and a balance.
+
+A message might also be a [deploy message](https://docs.ton.org/llms/foundations/messages/deploy/content.md) if it has a `StateInit` structure attached with its initial code and data. When such a message is sent to a destination address [derived](https://docs.ton.org/llms/foundations/addresses/derive/content.md) from the `StateInit` hash, the code and data are stored in the account at that address, and the account becomes active. Both the code and data stored in the account may change in the future, but its address will remain the same as when it was originally deployed.
+
+## Transactions [#transactions]
+
+Formally, a message is only an intent: it has a destination, possibly some Gram, and data. After the message is handled and all the necessary changes are applied to the blockchain, the message is packed, along with a description of those changes, into a single packet of data, called a [transaction](https://docs.ton.org/llms/foundations/messages/ordinary-tx/content.md). A transaction records the state changes on an account. [Some transactions](https://docs.ton.org/llms/foundations/messages/overview/content.md) might happen without any message.
+
+## TON Virtual Machine [#ton-virtual-machine]
+
+Internal and incoming external messages execute the account's code. The code is interpreted by [TON Virtual Machine](https://docs.ton.org/llms/tvm/overview/content.md) (TVM). It is written in *bitcode*, a binary format specific to TVM. In the future, TVM might support multiple binary languages, *codepages*, but at the moment there is only codepage 0 (`CP0`).
+
+### Phases [#phases]
+
+When execution [starts](https://docs.ton.org/llms/tvm/initialization/content.md), the message and current account state are provided to the code. By the end of execution, the account might change its state or code, or send internal or outgoing external messages.
+
+The execution follows a process whose steps are called [phases](https://docs.ton.org/llms/foundations/phases/content.md). [Fees](https://docs.ton.org/llms/foundations/fees/content.md) are deducted during this process. Fees might be deducted from the account's balance or from the Gram the message carries, depending on the [mode](https://docs.ton.org/llms/foundations/messages/modes/content.md) of the message, or by [explicit choice](https://docs.ton.org/llms/foundations/messages/external-in/content.md) made in the contract's code.
+
+### Gas [#gas]
+
+Execution cost is first measured in *gas* units, then converted to Gram. This unit is separate so that if code execution becomes computationally cheaper (or more expensive), validators can vote to change the [price of gas](https://docs.ton.org/llms/foundations/config/content.md) in Gram.
+
+### Exit codes [#exit-codes]
+
+If something goes wrong, a non-zero [exit code](https://docs.ton.org/llms/tvm/exit-codes/content.md) might be returned, no changes to state or code are saved, and no further messages are sent. If the message that resulted in a failed transaction is marked as *bounceable*, a [bounce message](https://docs.ton.org/llms/foundations/messages/internal/content.md) is sent back to the sender. Bounce messages are used to inform the sender that handling of their message failed. They can carry either truncated or full body of the original message.
+
+## Traces [#traces]
+
+The most common reason a code is executed is when some account has received a message. Internal messages can only be sent by another contract executing some code, and that contract must have received a message from somewhere too. In the end, every message can be considered part of some *trace*: a tree of messages between accounts that starts with an incoming external message, continues with internal messages, and possibly ends with some outgoing external messages.
+
+### Asynchronous execution [#asynchronous-execution]
+
+When some interaction with the blockchain involves multiple contracts, their code may not be executed in the same block. Contracts have to exchange messages with each other, and two such concurrent traces may interleave their messages. This fact is usually referred to as "*asynchronous* message handling." This feature of TON allows a limit to be placed on the maximum complexity of atomic computation and aids its scalability, but it is important to keep it in mind because it might create [race conditions](https://docs.ton.org/llms/contracts/techniques/security/content.md).
+
+## Languages [#languages]
+
+Most development is done in [Tolk](https://docs.ton.org/llms/tolk/overview/content.md), a high-level programming language. Its compiler is included in the [Acton](https://docs.ton.org/llms/contracts/acton/content.md) development environment.
+
+Originally, [Fift](https://docs.ton.org/llms/languages/fift/overview/content.md), a Forth-like assembly language, and [FunC](https://docs.ton.org/llms/languages/func/overview/content.md), a C-like intermediate-level language, were the first languages for TON smart contract development.
+
+## Get methods [#get-methods]
+
+If an external service needs to extract data from the blockchain, it can call a [get method](https://docs.ton.org/llms/tvm/get-method/content.md): an arbitrary function implemented in the code deployed to an account. Every call of a get method spawns a separate instance of TVM. Any changes to the blockchain made during the execution of a get method are not committed to the blockchain.
+
+Unlike in [other blockchains](https://docs.ton.org/llms/from-ethereum/content.md), get methods cannot be called by other contracts. It is intentional for several reasons:
+
+* by the time another contract receives the result of such a call, other messages may have been processed and may have changed the result;
+* get methods are executed completely separately, and changes from the blockchain are not guaranteed to be propagated to the server running the code of a get method.
+
+## Wallets [#wallets]
+
+The main user of incoming external messages is a [wallet](https://docs.ton.org/llms/contracts/standard/wallets/how-it-works/content.md). A wallet is an account with a specific kind of smart contract deployed on it, which can handle incoming external messages, specifically *transfer* messages. A transfer message is a request to send an internal message to another account. Thus, a wallet transforms incoming external messages to internal messages.
+
+### Wallet contract types [#wallet-contract-types]
+
+There are several [implementations](https://docs.ton.org/llms/contracts/standard/wallets/comparison/content.md) of wallets, with varying extra functionality and protection. [`V5R1`](https://docs.ton.org/llms/contracts/standard/wallets/v5/content.md) is the latest official general-purpose wallet. The text below describes only the functionality common to most wallets.
+
+### How wallets work [#how-wallets-work]
+
+A transfer message consists of a destination address and, optionally, an internal message, both serialized and signed with a [private key](https://en.wikipedia.org/wiki/Public-key_cryptography). The wallet stores a public key and uses it to check that a transfer message was signed with the corresponding private key. If the check succeeds, it sends that internal message to the destination address. This ensures only the user (or a service) who knows the private key can use the wallet.
+
+Private and public keys are generated in a program or service outside the blockchain. Public key is used in a `StateInit` during the deploy, and determines the address of the wallet account. Keypair is usually derived from a set of 24 random words called a [mnemonic](https://docs.ton.org/llms/contracts/standard/wallets/mnemonics/content.md).
+
+Before the code of the wallet can be deployed on an account with an incoming external message, some other account has to transfer Gram to the wallet account. As external messages cannot have any Gram attached to them, if no funds are in the account when it handles an external message, it cannot pay for the message that deploys a wallet. The transfer of Gram to a wallet account usually comes from an exchange or another user. In testnet, there is [a bot](https://docs.ton.org/llms/onboarding/wallet-apps/get-coins/content.md) that sends test coins to an account for free.
+
+Usually, a transfer message is sent without an additional payload and only instructs the wallet to transfer some Gram to a destination address. This is the reason this type of smart contract is called a wallet.
+
+An internal message might be a request to some other contract or even a deploy message that deploys code on other accounts. In this way, a wallet acts as a proxy between a user (or an external service) and the rest of the blockchain.
+
+### Wallet apps [#wallet-apps]
+
+End users usually use [wallet apps](https://docs.ton.org/llms/onboarding/wallet-apps/web/content.md) to create and use wallets. An exchange will usually create a wallet for a user as well.
+
+## Standard contracts [#standard-contracts]
+
+The other [important types](https://docs.ton.org/llms/contracts/standard/tokens/overview/content.md) of contracts are
+
+* [Jetton](https://docs.ton.org/llms/contracts/standard/tokens/jettons/overview/content.md) tokens roughly correspond to coins and allow developers to mint their own currency;
+* [NFT](https://docs.ton.org/llms/contracts/standard/tokens/nft/overview/content.md) tokens are similar to tickets: unique items that can be sold;
+* [SBT](https://docs.ton.org/llms/contracts/standard/tokens/nft/sbt/content.md) tokens are like medals: unique items that can be given to someone but can never be sold or transferred.
+
+Many popular contract types have been standardized in [TON Enhancement Proposals](https://github.com/ton-blockchain/TEPs) (*TEP*), mostly describing expected contract interfaces with TL-B schemas. This allows tooling to be reused between similar contracts. For example, explorers detect TEP-standardized contracts and display their binary messages in a user-friendly format, and provide an interface to call their get methods.
+
+## Explorers [#explorers]
+
+An [*explorer*](https://docs.ton.org/llms/onboarding/explorers/content.md) is a type of web app that displays information about the current state of accounts (including wallets, Jettons, and NFTs) and the history of transactions. Discover [popular TON explorers](https://duckduckgo.com/?q=ton+explorer).
+
+## APIs and SDKs [#apis-and-sdks]
+
+To interact with wallets, Jettons, and other contracts, data has to be sent through an ADNL or HTTP API into the network. There are several ways to connect:
+
+* directly call the [API](https://docs.ton.org/llms/api/overview/content.md), or
+* use [an SDK](https://docs.ton.org/llms/applications/sdks/content.md) that simplifies working with an API by wrapping its methods in a more user-friendly interface; the most popular TypeScript SDK for this is [`@ton/ton`](https://github.com/ton-org/ton).
+
+## TON Connect [#ton-connect]
+
+When an application has to use a wallet to prove the user's identity, it needs access to the wallet's private key. Giving arbitrary applications access to the private key is insecure, as they could perform arbitrary actions with the wallet. To address this, there is the [TON Connect](https://docs.ton.org/llms/applications/ton-connect/overview/content.md) set of SDKs that provide interfaces
+
+* for an application to perform an action through the wallet app;
+* for a wallet app to handle these requests.
+
+For example, Telegram apps use TON Connect to access a wallet that is integrated into Telegram.
+
+## Data storage model [#data-storage-model]
+
+All data on TON is stored as trees of [cells](https://docs.ton.org/llms/foundations/serialization/cells/content.md): the state of contracts, their code, and messages. Each cell stores up to 1023 bits of data and can have up to 4 *refs* to other cells. Each cell has a hash computed from its bits and refs. Because the hash of a cell that directly or indirectly references itself would require knowing the same hash, creating cyclic data structures is impossible.
+
+Standard serialization of such a data structure into a single binary string is the [bag of cells](https://docs.ton.org/llms/foundations/serialization/boc/content.md) (*BoC*). When cells need to be stored in a file or sent over the network, they are commonly serialized into a BoC. Smart contract code is also compiled into BoC files.
+
+### Binary representation [#binary-representation]
+
+To tell other developers how a certain type of data is stored in cells, a [TL-B](https://docs.ton.org/llms/foundations/tlb/overview/content.md) schema language is used. Its purpose is similar to that of [protocol buffers](https://en.wikipedia.org/wiki/Protocol_Buffers) or [binary templates](https://en.wikipedia.org/wiki/010_Editor#Binary_Templates), but it provides more features for structuring data at the bit level.
+
+[There are libraries](https://docs.ton.org/llms/applications/sdks/content.md) for assembling data structures out of cells. For TypeScript, the most popular one is [`@ton/core`](https://github.com/ton-org/ton-core).
+
+The TL-B schemas for binary representations of messages, transactions, initial contract state, and most other data structures used by the blockchain can be found in the [`block.tlb`](https://github.com/ton-blockchain/ton/blob/master/crypto/block/block.tlb) file in the [TON monorepo](https://github.com/ton-blockchain/ton). TypeScript functions for serializing and deserializing them are provided by the [`@ton/core`](https://github.com/ton-org/ton-core) and [`@ton/ton`](https://github.com/ton-org/ton) libraries.
+
+In general, a library that converts data structures between cells and the format native to a programming language, or allows calling contract methods as native functions of the language, is called a *wrapper* or *binding*. For example, functions that deserialize Jetton-related cell data into TypeScript objects can be found in the [`assets-sdk`](https://github.com/ton-community/assets-sdk/blob/5285cd75a97acbb15999e7dfb3b8e4ec9e98b4ed/src/jetton/types/JettonBurnMessage.ts) library. [Acton toolchain](https://docs.ton.org/llms/contracts/acton/content.md) can generate bindings from the Tolk contract's source code. The "rule of thumb" is that production-grade code should not include low-level manipulation of binary data, and should instead rely on a library with bindings. This reduces the chance of mistakes and ensures the code has more users. With widely reused code, there are more opportunities to detect mistakes, and they are more likely to be fixed quickly.
+
+### Blockchain interaction [#blockchain-interaction]
+
+So, to interact with the blockchain, a couple of libraries are usually used: one that handles the connection to the blockchain and another that works with the specific type of data sent over that connection.
+
+Not all computation has to be done *on-chain*, i.e., executed inside TVM and paid for with Gram. Computing and storing data on the blockchain is significantly more expensive than doing so on a regular CPU. Instead, much of the work can be done in *off-chain* code, in a regular programming language, before or after sending a request to the blockchain. The recommended development practice is to write a TypeScript library that calls contracts implemented in Tolk.
+
+## Next steps [#next-steps]
+
+* [Coming from Ethereum or similar synchronous blockchains?](https://docs.ton.org/llms/from-ethereum/content.md) — compare the differences in execution model and ecosystem.
+* [Want to host nodes or get involved in staking?](https://docs.ton.org/llms/nodes/overview/content.md) — pick the right TON node setup and understand the required operational work.
+* [Aiming to build a new dApp or integrate existing one with TON?](https://docs.ton.org/llms/applications/overview/content.md) — use the rich toolset of the TON application layer.
+* Aspire to write new or audit existing smart contracts? — set up the [toolchain and editor plugins](https://docs.ton.org/llms/contracts/overview/content.md), work with [standard contracts](https://docs.ton.org/llms/contracts/standard/overview/content.md), learn the [techniques](https://docs.ton.org/llms/contracts/overview/content.md) to write new contracts, master the [Tolk language](https://docs.ton.org/llms/tolk/overview/content.md) and the [TVM runtime](https://docs.ton.org/llms/tvm/overview/content.md).
+
+
+===== TON-docs/foundations-overview.md =====
+# Blockchain foundations overview (https://docs.ton.org/llms/foundations/overview/content.md)
+
+
+
+## Data and serialization [#data-and-serialization]
+
+TON stores data as graphs of cells and serializes those graphs for messages, blocks, account state, proofs, and storage.
+
+* [TL-B](https://docs.ton.org/llms/foundations/tlb/overview/content.md): how TON data structures are defined and serialized.
+* [Cells](https://docs.ton.org/llms/foundations/serialization/cells/content.md): basic storage units used by TVM, persistent storage, and smart contract code.
+* [Library references](https://docs.ton.org/llms/foundations/serialization/library/content.md): cells that point to published library cells by hash.
+* [Merkle proofs](https://docs.ton.org/llms/foundations/serialization/merkle/content.md): exotic cells that prove selected data belongs to a larger cell tree.
+* [Merkle updates](https://docs.ton.org/llms/foundations/serialization/merkle-update/content.md): exotic cells that describe a verified transition between two cell trees.
+* [Pruned branches](https://docs.ton.org/llms/foundations/serialization/pruned/content.md): compact replacements for deleted subtrees.
+* [Bag of Cells](https://docs.ton.org/llms/foundations/serialization/boc/content.md): the standard format for transferring or storing cell graphs.
+
+Read about using Merkle cells for the verification of selected blockchain data in smart contracts and off-chain software: [Proofs overview](https://docs.ton.org/llms/foundations/proofs/overview/content.md).
+
+## Accounts and transactions [#accounts-and-transactions]
+
+What happens to accounts before, during, and after transaction execution.
+
+* [Addresses](https://docs.ton.org/llms/foundations/addresses/overview/content.md): how accounts are identified and how smart contracts exchange messages.
+* [Messages and transactions](https://docs.ton.org/llms/foundations/messages/overview/content.md): contract execution triggers and records of the resulting account state changes.
+* [Actions](https://docs.ton.org/llms/foundations/actions/overview/content.md): how smart contracts queue operations to be performed during the action phase.
+* [Account status](https://docs.ton.org/llms/foundations/status/content.md): whether an account can store balance, hold code, or process transactions.
+* [Execution phases](https://docs.ton.org/llms/foundations/phases/content.md): the storage, credit, compute, action, and bounce phases that can make up a transaction.
+* [Transaction fees](https://docs.ton.org/llms/foundations/fees/content.md): storage, compute, import, forward, and action costs during transaction processing.
+* [Traces](https://docs.ton.org/llms/foundations/traces/content.md): causally related messages and transactions grouped into one operation flow.
+
+## Network and configuration [#network-and-configuration]
+
+How TON scales, enforces limits, and stores network parameters.
+
+* [Blockchain sharding](https://docs.ton.org/llms/foundations/shards/content.md): how workchains split into shardchains that process account activity in parallel.
+* [Blockchain limits](https://docs.ton.org/llms/foundations/limits/content.md): maximum sizes, depths, gas values, and other network constraints.
+* [Blockchain configuration](https://docs.ton.org/llms/foundations/config/content.md): values that influence validator behavior, fees, capabilities, and system contracts.
+* [Web3 services](https://docs.ton.org/llms/foundations/web3/overview/content.md): TON Network, TON Storage, TON Proxy, TON DNS, and TON Sites.
+* [System contracts](https://docs.ton.org/llms/foundations/system/content.md): contracts that manage validator elections and blockchain configuration.
+* [Precompiled contracts](https://docs.ton.org/llms/foundations/precompiled/content.md): contracts with native implementations in validator nodes.
+
+## Consensus [#consensus]
+
+How validators propose blocks and vote on them to reach a consensus: [Catchain 2.0: Simplex Consensus in TON](https://docs.ton.org/llms/foundations/whitepapers/simplex/content.md).
+
+<Callout type="note">
+  To read about the previous version of the consensus mechanism, see:
+
+  * [Catchain 1.0 consensus](https://docs.ton.org/llms/foundations/consensus/catchain-overview/content.md)
+  * [Catchain 1.0 and BCP visualizer](https://docs.ton.org/llms/foundations/consensus/catchain-visualizer/content.md)
+</Callout>
+
+## Whitepapers [#whitepapers]
+
+Original and modern TON whitepapers:
+
+* [Overview](https://docs.ton.org/llms/foundations/whitepapers/overview/content.md)
+* [The Open Network (TON)](https://docs.ton.org/llms/foundations/whitepapers/ton/content.md)
+* [TON Virtual Machine (TON)](https://docs.ton.org/llms/foundations/whitepapers/tvm/content.md)
+* [TON Blockchain](https://docs.ton.org/llms/foundations/whitepapers/tblkch/content.md)
+* [Catchain consensus (legacy)](https://docs.ton.org/llms/foundations/whitepapers/catchain/content.md) — previous version of the consensus mechanism in TON
+* [Catchain 2.0: Simplex Consensus in TON](https://docs.ton.org/llms/foundations/whitepapers/simplex/content.md) — currently employed consensus mechanism
+
+
+===== TON-docs/foundations-shards.md =====
+# Blockchain sharding (https://docs.ton.org/llms/foundations/shards/content.md)
+
+
+
+TON Blockchain is a collection of blockchains that are called *workchains*. Each workchain might have different formats of [account addresses](https://docs.ton.org/llms/foundations/addresses/overview/content.md), formats of [transactions](https://docs.ton.org/llms/foundations/messages/ordinary-tx/content.md), and different virtual machines for smart contracts.
+
+TON Blockchain dynamically splits workchains into halves when the transaction rate is above the threshold, and merges them when it decreases below the threshold. This is called *Infinite Sharding Paradigm*. [Sharding](https://en.wikipedia.org/wiki/Shard_\(database_architecture\)) is the general concept used to split the load into several parts, to ease requirements on a single computing element of some system.
+
+Each account is the sole citizen of its corresponding blockchain, *accountchain*. Each accountchain describes the state and state transitions of only one account. An accountchain is a virtual concept used in explanations.
+
+Regularly creating empty blocks for rarely updated accountchains would be too expensive. To reduce the cost, accountchains are grouped into *shardchains*, where each block is a collection of blocks of accountchains that have been assigned to this shard.
+
+<Image src="/images/blockchain_sharding.png" alt="Blockchain hierarchy" />
+
+## Sharding process [#sharding-process]
+
+There might be up to `2^32` workchains, identified with `workchain_id`. Each workchain might use its own format for [`account_id`](https://docs.ton.org/llms/foundations/addresses/overview/content.md), but every such ID must be at least 64-bit long. A pair of `workchain_id` and `account_id` uniquely identifies an account.
+
+Each shardchain is identified by a pair `(workchain_id, shard_prefix)`, where `shard_prefix` is a bit string of length at most `60`. Accounts that have `account_id` starting with `shard_prefix` (have `shard_prefix` as the most significant bits) will be assigned to this shardchain.
+
+When the volume of transactions per block exceeds the threshold, validators decide to split shards into halves.
+
+Assume a workchain initially has one shardchain with an empty `shard_prefix`, i.e., it contains all accounts of that workchain. Then the load exceeded the threshold and the validators decide to split this shardchain into two with `shard_prefix` equal to `0` and `1`, respectively. After that, all accounts with an `account_id` starting with bit `0` will be assigned to the first shardchain, and all accounts with `account_id` starting with bit `1` will be assigned to the second shardchain.
+
+If some shardchain with `shard_prefix` equal to `p` needs to be split, then two new shardchains with `shard_prefix` equal to `p0` and `p1` will be created.
+
+When a merge is needed, two shardchains with `shard_prefix` equal to `p0` and `p1` merge into one shardchain with `shard_prefix` equal to `p`. After the merge, all accounts with `account_id` starting with `p` will be assigned to this new single shardchain.
+
+As a result of sharding process, the number of shardchains in each workchain is a power of two, and can vary dynamically from `1` to `2^60`.
+
+## Messages between shardchains [#messages-between-shardchains]
+
+Shardchains can exchange messages with each other. It works both for shardchains of the same and different workchains.
+
+Size of the block sets a limit to how many transactions a shardchain can process in a single block. Every shardchain can do computations asynchronously and in isolation from each other, so due to mismatch in the rate of message processing there might be an congestion: one shard sends messages to another, and it cannot process them at the moment.
+
+During congestion, handling of messages that do not fit into current block is delayed to next blocks. Unprocessed messages are still stored only in blocks of sending shardchains, and receiving shardchain would have to check for all the possible sending shardchains for possible unprocessed messages. In the case of a large number of shardchains, the inspection time for all sending shardchains may be too long. In addition, if a shardchain can receive messages from all other shardchains, then its blocks can fill up very quickly, which will lead to a large delay in outgoing messages in the remaining shardchains.
+
+Minimizing the time it takes to transfer data between different shardchains is crucial for complex protocols, such as token processing and decentralized exchanges (DEX). In these scenarios, different participants may be located in different shardchains, making it essential to optimize the communication process.
+
+To reduce the number of possible sending shardchains to only `16 * 15` *neighboring shardchains*, a *hypercube routing* mechanism is used.
+
+### Hypercube routing [#hypercube-routing]
+
+The set of all shardchains of a given workchain and their connection to neighboring shardchains can be represented as a hypercube. Each vertex of the hypercube corresponds to a shardchain, and two shardchains are connected by an edge if they are neighbors. Omitting the technical details, the neighborhood relation is determined using the differences in the `shard_prefix` of the two shardchains. Finally, messages are routed between shardchains by moving them along the edges of such hypercube.
+
+As a simple example, consider a workchain that has eight shardchains with `shard_prefix` equal to `000`, `001`, `010`, `011`, `100`, `101`, `110`, and `111`. These shardchains can be represented as vertices of a three-dimensional cube, where two shardchains are connected by an edge if their `shard_prefix` differ by exactly one bit. Thus, a message from `001` shardchain to `110` shardchain will be routed along the edges of the cube following the path `001 -> 101 -> 111 -> 110`. Hence, there are three hops between `001` and `110` shardchains.
+
+<Image src="/images/hypercube_routing.png" alt="Hypercube routing" />
+
+TON Blockchain uses a more complex version. The hypercube has `15` dimensions, and each shardchain has up to `16` neighboring shardchains (include itself) along each dimension. Hence, each shardchain has up to `16 * 15 = 240` neighboring shardchains in total and the maximum number of hops between any two shardchains in the same workchain is `15`. If the source and destination shardchains belong to different workchains, then an additional hop between workchains is needed.
+
+The hypercube routing mechanism also has some additional features to ensure reliability and efficiency of message delivery, such as preventing double delivery of messages, processing messages in order of their logical time creation, and so on. For a detailed acquaintance with these processes, the reader can refer to the [TON Blockchain whitepaper](https://docs.ton.org/llms/foundations/whitepapers/tblkch/content.md).
+
+
+===== TON-docs/foundations-config.md =====
+# Blockchain configuration (https://docs.ton.org/llms/foundations/config/content.md)
+
+
+
+TON features a complex configuration comprising many technical parameters, some of which are used by the blockchain itself, while others serve the ecosystem. However, only a limited number of individuals fully understand the significance of these parameters. This article aims to provide users with an overview of configuration parameters, their modification processes, and a straightforward explanation of each parameter and its purpose.
+
+<Callout type="tip">
+  Explore the [config proposals](https://vote.ton.org/) voted on by the validators.
+</Callout>
+
+## Prerequisites [#prerequisites]
+
+The explorer shows the active [mainnet configuration](https://actonscan.com/config?network=mainnet) and [testnet configuration](https://actonscan.com/config?network=testnet). Filter by signed parameter index to inspect decoded fields and the raw cell hex bytes.
+
+Configuration values are [TL-B](https://docs.ton.org/llms/foundations/tlb/overview/content.md)-typed cells serialized into [Bags of Cells (BoC)](https://docs.ton.org/llms/foundations/serialization/boc/content.md). Non-negative parameters and their serialization are defined in [`block.tlb`](https://github.com/ton-blockchain/ton/blob/v2026.10/crypto/block/block.tlb).
+
+### Overview [#overview]
+
+The **configuration parameters** are specific values that influence the behavior of validators and fundamental smart contracts on the TON blockchain. The current values of all configuration parameters are stored as a distinct part of the masterchain state and are retrieved whenever necessary. Consequently, we can refer to the values of the configuration parameters concerning a particular masterchain block. Each shardchain block includes a reference to the most recently known masterchain block; the values from the corresponding masterchain state are considered active for this shardchain block and are used during its generation and validation.
+
+For masterchain blocks, the state of the previous masterchain block is used to extract the active configuration parameters. Therefore, even if certain configuration parameters are attempted to be modified within a masterchain block, any changes will only take effect in the subsequent masterchain block.
+
+Each configuration parameter is identified by a signed 32-bit integer known as the **configuration parameter index**, or simply the **index**. The value of a configuration parameter is always a `Cell`. In some cases, certain configuration parameters may be absent, and it is generally assumed that the value of these missing parameters is `Null`. Additionally, there is a list of **mandatory** configuration parameters that must always be present. This list is stored in configuration parameter `#9`.
+
+All configuration parameters are combined into a **configuration dictionary** with signed 32-bit keys (the configuration parameter indices) and values that consist of exactly one cell reference. The collection of all configuration parameters is retained in the masterchain state as a value of the TL-B type `ConfigParams`:
+
+```tlb
+_ config_addr:bits256 config:^(Hashmap 32 ^Cell) = ConfigParams;
+```
+
+In addition to the configuration dictionary, `ConfigParams` contains `config_addr`—the 256-bit address of the configuration smart contract within the masterchain. Further details on the configuration smart contract will be provided later.
+
+The configuration dictionary, which contains the active values of all configuration parameters, is accessible to all smart contracts through a special TVM register called `c7` during the execution of a transaction. Specifically, when a smart contract is executed, `c7` is initialized as a tuple. This tuple consists of a single element, which is another tuple containing several "context" values that are useful for executing the smart contract, such as the current Unix time (as recorded in the block header).
+
+The tenth entry of this inner tuple (i.e., the one indexed with zero-based index 9) contains a `Cell` representing the configuration dictionary. This configuration dictionary can be accessed by using the TVM instructions `PUSH c7; FIRST; INDEX 9` or the equivalent instruction `CONFIGROOT`. Furthermore, special TVM instructions like `CONFIGPARAM` and `CONFIGOPTPARAM` streamline this process by combining the previous actions with a dictionary lookup, allowing smart contracts to retrieve any configuration parameter by its index.
+
+It is important to note that all configuration parameters are readily accessible to all smart contracts, whether they operate on the masterchain or shardchain. As a result, smart contracts can inspect these parameters and utilize them for specific checks. For instance, a smart contract might extract data storage prices for different WorkChains from a configuration parameter in order to calculate the cost of storing a piece of user-provided data.
+
+The values of configuration parameters are not arbitrary. Specifically, if the configuration parameter index `i` is non-negative, then its value must correspond to a valid value of the TL-B type `ConfigParam i`. Validators enforce this restriction and do not accept changes to configuration parameters with non-negative indices unless the values are valid for the corresponding TL-B type.
+
+The structure of these parameters is defined in [`crypto/block/block.tlb`](https://github.com/ton-blockchain/ton/blob/v2026.10/crypto/block/block.tlb#L627-L866), where `ConfigParam i` is specified for different values of `i`. For example:
+
+```tlb
+_ config_addr:bits256 = ConfigParam 0;
+_ elector_addr:bits256 = ConfigParam 1;
+_ dns_root_addr:bits256 = ConfigParam 4;  // root TON DNS resolver
+
+capabilities#c4 version:uint32 capabilities:uint64 = GlobalVersion;
+_ GlobalVersion = ConfigParam 8;  // all zero if absent
+```
+
+The configuration parameter `#8` includes a `Cell` that has no references and contains exactly 104 data bits. The first eight bits are allocated for `11000100` (`0xc4`), followed by 32 bits that represent the enabled global TVM version. This is followed by a 64-bit integer with flags that correspond to the enabled capabilities.
+
+The [`block.tlb` definitions](https://github.com/ton-blockchain/ton/blob/v2026.10/crypto/block/block.tlb#L627-L866) provide the canonical TL-B schemas for all non-negative parameters.
+
+Unlike configuration parameters with non-negative indices, those with negative indices can hold arbitrary values. Validators do not enforce any restrictions on these values. As a result, they can be used to store essential information, such as the Unix time when specific smart contracts are set to begin operating. This information is not critical for block generation but is necessary for some fundamental smart contracts.
+
+### Changing configuration parameters [#changing-configuration-parameters]
+
+The current values of configuration parameters are stored in a special section of the masterchain state. But how are they changed?
+
+There is a special smart contract known as the **configuration smart contract** that resides in the masterchain. Its address is specified by the `config_addr` field in `ConfigParams`. The first cell reference in its data must contain an up-to-date copy of all configuration parameters. When a new masterchain block is generated, the configuration smart contract is accessed using its address (`config_addr`), and the new configuration dictionary is extracted from the first cell reference of its data.
+
+Following some validity checks—like ensuring that any value with a non-negative 32-bit index `i` is indeed a valid TL-B type (`ConfigParam i`)—the validator copies this new configuration dictionary into the portion of the masterchain that contains `ConfigParams`. This operation occurs after all transactions have been created, meaning only the final version of the new configuration dictionary stored in the smart contract is evaluated.
+
+If the validity checks fail, the existing configuration dictionary remains unchanged, ensuring that the configuration smart contract cannot install invalid parameter values. If the new configuration dictionary is identical to the current one, no checks are performed, and no changes are made.
+
+All changes to configuration parameters are executed by the configuration smart contract, which defines the rules for modifying these parameters. Currently, the contract supports two methods for changing them:
+
+* **External message**: This method involves an external message signed by a specific private key, which corresponds to a public key stored in the configuration smart contract's data. This approach is typically used in the testnet and, possibly, in smaller private test networks controlled by a single entity, as it allows the operator to easily modify any configuration parameter values.
+
+  It is important to note that this public key can be changed through a special external message signed by the previous key, and if changed to zero, this mechanism becomes disabled. This means the method can be used for fine-tuning right after launch and then permanently disabled.
+
+* **Configuration proposals**: This method involves creating "configuration proposals" that validators vote on. Generally, a configuration proposal must gather votes from more than 3/4 (75%) of all validators by weight, and this requires approval in multiple rounds (i.e., several consecutive sets of validators must confirm the proposed parameter change). This serves as the distributed governance mechanism for the TON blockchain Mainnet.
+
+## Param 0: config address [#0]
+
+This parameter is the address of a special smart contract that stores the blockchain's configuration. The configuration is stored in the contract to simplify its loading and modification during validator voting.
+
+<Callout>
+  In the configuration parameter, only the hash portion of the address is recorded, as the contract always resides in the masterchain (workchain -1). Therefore, the full address of the contract will be written as `-1:<value of the configuration parameter>`.
+</Callout>
+
+[Parameter #0 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-0)
+
+## Param 1: elector address [#1]
+
+This parameter is the address of the [elector smart contract](https://docs.ton.org/llms/foundations/system/content.md), responsible for appointing validators, distributing rewards, and voting on changes to blockchain parameters.
+
+[Parameter #1 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-1)
+
+## Param 2: GRAM minting address [#2]
+
+This parameter is the address of the masterchain smart contract that controls GRAM minting.
+
+<Callout>
+  If this parameter is missing, [parameter 0](#0) is used instead — newly minted GRAM then comes from the configuration smart contract.
+</Callout>
+
+[Parameter #2 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-2)
+
+## Param 3: fee collector address [#3]
+
+This parameter is the address of the transaction fee collector.
+
+<Callout>
+  If this parameter is missing (for the time being), transaction fees are directed to the elector smart contract (parameter 1).
+</Callout>
+
+[Parameter #3 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-3)
+
+## Param 4: root DNS address [#4]
+
+This parameter is the address of the root DNS contract of the TON network.
+
+<Callout>
+  For details, see the [TON DNS](https://docs.ton.org/llms/foundations/web3/ton-dns/content.md) page and the [original specification](https://github.com/ton-blockchain/TEPs/blob/master/text/0081-dns-standard.md).
+
+  This contract is not responsible for selling **.ton** domains.
+</Callout>
+
+[Parameter #4 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-4)
+
+## Param 5: burning configuration [#5]
+
+This parameter controls two independent mechanisms for removing Gram from circulation:
+
+* `fee_burn_num` and `fee_burn_denom`: These fields define the fraction of Gram-denominated transaction and message import fees to burn. A masterchain block applies the fraction to its fees and imported shardchain fees after subtracting [shard block rewards](#14). The result rounds down to whole nanograms, and the remainder enters the validator fee balance. The numerator cannot exceed the denominator, and the denominator must be at least `1`.
+
+* `blackhole_addr`: The masterchain burn address (account ID) — each inbound message to this address burns its remaining Gram value instead of crediting it to the account. This mechanism does not burn the account's existing balance or [extra currencies](#7).
+
+[Parameter #5 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-5)
+
+## Param 6: extra currency minting prices [#6]
+
+This parameter stores the `mint_new_price` and `mint_add_price` values in Gram for extra-currency minting governance. The collator's [minting calculation](https://docs.ton.org/llms/foundations/extra-currencies/content.md) does not use these values.
+
+[Parameter #6 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-6)
+
+## Param 7: extra currency volume [#7]
+
+This parameter stores target amounts for [extra-currency minting](https://docs.ton.org/llms/foundations/extra-currencies/content.md). It maps each 32-bit currency ID to a `VarUInteger 32` amount. A masterchain block mints the positive difference between a target and the previous global balance — lowering a target does not burn currency.
+
+[Parameter #7 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-7)
+
+## Param 8: network version [#8]
+
+This parameter indicates the network version and additional capabilities supported by the validators.
+
+<Callout>
+  Validators are nodes in the TON Blockchain network that are responsible for creating new blocks and verifying transactions.
+</Callout>
+
+* `version`: This field specifies the version.
+
+* `capabilities`: This field is a set of flags that are used to indicate the presence or absence of certain features or capabilities.
+
+Thus, when updating the network, validators will vote to change parameter 8. This way, the TON Blockchain network can be updated without downtime.
+
+[Parameter #8 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-8)
+
+## Param 9: mandatory params [#9]
+
+This parameter contains a list (binary tree) of mandatory parameters. It ensures that certain configuration parameters are always present and cannot be removed by a proposal to change the configuration until parameter 9 changes.
+
+[Parameter #9 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-9)
+
+## Param 10: critical params [#10]
+
+This parameter represents a list (binary tree) of critical TON parameters whose change significantly affects the network, so more voting rounds are held.
+
+[Parameter #10 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-10)
+
+## Param 11: config params [#11]
+
+This parameter indicates under what conditions proposals to change the TON configuration are accepted.
+
+* `min_tot_rounds`: The minimum number of rounds before a proposal can be applied. Currently, this parameter is not used: only `max_tot_round` (when the proposal will be rejected) and `min_wins` (when the proposal will be accepted) matter.
+
+* `max_tot_rounds`: The maximum number of rounds, upon reaching which the proposal will automatically be rejected
+
+* `min_wins`: The required number of wins (3/4 of validators by the sum of the pledges must vote in favor)
+
+* `max_losses`: The maximum number of losses, upon reaching which the proposal will automatically be rejected
+
+* `min_store_sec` and `max_store_sec` determine the possible time interval during which the proposal will be stored
+
+* `bit_price` and `cell_price` indicate the price of storing one bit or one cell of the proposal
+
+[Parameter #11 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-11)
+
+## Param 12: workchain config [#12]
+
+This parameter represents the configuration of a workchain in the TON Blockchain. workchains are designed as independent blockchains that can operate in parallel, allowing TON to scale and process a large number of transactions and smart contracts.
+
+### Workchain configuration parameters [#workchain-configuration-parameters]
+
+* `enabled_since`: A UNIX timestamp of the moment this workchain was enabled.
+
+* `monitor_min_split`: The minimum depth of the split of this workchain at which deeper shards are grouped for node monitoring, overlays, and archive distribution. It does not control shard splitting itself.
+
+* `min_split`: The minimum depth of the split of this workchain, set by the configuration, which must be greater than or equal to `monitor_min_split`. Unlike `monitor_min_split`, `min_split` affects shard splits and merges — shards shallower than `min_split` must split, and shards at or below it cannot merge.
+
+* `max_split`: The maximum depth of the split of this workchain.
+
+* `basic`: A boolean flag (1 for true, 0 for false) indicating whether this workchain is basic, i.e., handles Gram values (smart contracts based on the TON Virtual Machine).
+
+* `active`: A boolean flag indicating whether this workchain is active at the moment.
+
+* `accept_msgs`: A boolean flag indicating whether this workchain is accepting messages at the moment.
+
+* `flags`: Additional flags for the workchain (reserved, currently always 0).
+
+* `zerostate_root_hash` and `zerostate_file_hash`: Hashes of the first block of the workchain.
+
+* `version`: Version of the workchain.
+
+* `format`: The workchain address and virtual machine format, including `vm_version` and `vm_mode` values.
+
+* `split_merge_timings`: The preparation delay, active interval, minimum interval, and maximum delay for shard split and merge operations.
+
+* `persistent_state_split_depth`: The shard split depth used when creating and downloading persistent state files.
+
+[Parameter #12 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-12)
+
+## Param 13: complaint cost [#13]
+
+This parameter defines the cost of filing complaints about the incorrect operation of validators in the [elector smart contract](https://docs.ton.org/llms/foundations/system/content.md).
+
+[Parameter #13 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-13)
+
+## Param 14: block reward [#14]
+
+This parameter controls the Gram rewards for producing blocks. The `masterchain_block_fee` is applied to each masterchain block, while the `basechain_block_fee` applies to a workchain. If there is a split in the workchain, the `basechain_block_fee` is distributed among its shard blocks based on their depth.
+
+[Parameter #14 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-14)
+
+## Param 15: elections timing [#15]
+
+This parameter contains the duration of different stages of elections and validators' work in the TON Blockchain.
+
+For each validation period, there is an `election_id` equal to the UNIX-format time at the start of the validation.
+
+You can get the current `election_id` (if elections are ongoing) or the past one by invoking the elector smart contract's respective get-methods `active_election_id` and `past_election_ids`.
+
+### Election and validation timing parameters [#election-and-validation-timing-parameters]
+
+* `validators_elected_for`: The number of seconds the elected validators perform their role (one round).
+
+* `elections_start_before`: The seconds before the end of the current round, when the election process for the next period will start.
+
+* `elections_end_before`: The seconds before the end of the current round, the validators for the next round will be chosen.
+
+* `stake_held_for`: The period for which a validator's stake is held (for handling complaints) after the round expires.
+
+<Callout>
+  Each value in the arguments is determined by the `uint32` data type.
+</Callout>
+
+### Examples [#examples]
+
+In the TON Blockchain, validation periods are typically divided into **even** and **odd** rounds that alternate. Voting for the next round occurs during the previous one, so a validator must allocate their funds into two separate pools to participate in both rounds.
+
+#### Mainnet [#mainnet]
+
+Current values:
+
+```python
+constants = {
+    'validators_elected_for': 65536,  # 18.2 hours
+    'elections_start_before': 32768,  # 9.1 hours
+    'elections_end_before': 8192,     # 2.2 hours
+    'stake_held_for': 32768           # 9.1 hours
+}
+```
+
+Scheme:
+
+<Image src="/images/limits/config15-mainnet.png" darkSrc="/images/limits/config15-mainnet.png" alt="Election timing scheme (Mainnet)" />
+
+#### How to calculate periods? [#how-to-calculate-periods]
+
+Let `election_id = validation_start = 1600032768`. Then:
+
+```python
+election_start = election_id - constants['elections_start_before'] = 1600032768 - 32768 = 1600000000
+election_end = delay_start = election_id - constants['elections_end_before'] = 1600032768 - 8192 = 1600024576
+hold_start = validation_end = election_id + constants['validators_elected_for'] = 1600032768 + 65536 = 1600098304
+hold_end = hold_start + constants['stake_held_for'] = 1600098304 + 32768 = 1600131072
+```
+
+Therefore, at this time, the length of one round of one parity is `1600131072 - 1600000000 = 131072 seconds = 36.40888... hours`
+
+#### Testnet [#testnet]
+
+Current values:
+
+```python
+constants = {
+    'validators_elected_for': 7200,  # 2 hours
+    'elections_start_before': 2400,  # 40 minutes
+    'elections_end_before': 180,     # 3 minutes
+    'stake_held_for': 900            # 15 minutes
+}
+```
+
+Scheme:
+
+<Image src="/images/limits/config15-testnet.png" darkSrc="/images/limits/config15-testnet.png" alt="Election timing scheme (Testnet)" />
+
+#### How to calculate periods? [#how-to-calculate-periods-1]
+
+Let `election_id = validation_start = 160002400`. Then:
+
+```python
+election_start = election_id - constants['elections_start_before'] = 160002400 - 2400 = 160000000
+election_end = delay_start = election_id - constants['elections_end_before'] = 160002400 - 180 = 160002220
+hold_start = validation_end = election_id + constants['validators_elected_for'] = 160002400 + 7200 = 160009600
+hold_end = hold_start + constants['stake_held_for'] = 160009600 + 900 = 160010500
+```
+
+Therefore, at this time, the length of one round of one parity is `160010500 - 160000000 = 10500 seconds = 175 minutes = 2.91666... hours`
+
+[Parameter #15 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-15)
+
+## Param 16: validators limits [#16]
+
+This parameter represents the limits on the number of validators in the TON Blockchain. It is directly used by the elector smart contract.
+
+### Configuration parameters for the number of validators for elections [#configuration-parameters-for-the-number-of-validators-for-elections]
+
+* `max_validators`: This parameter represents the maximum number of validators that can participate in the network operation at any given time.
+
+* `max_main_validators`: This parameter represents the maximum number of masterchain validators.
+
+* `min_validators`: This parameter represents the minimum number of validators that must support the network operation.
+
+#### Notes [#notes]
+
+* The maximum number of validators is greater than or equal to the maximum number of masterchain validators.
+
+* The maximum number of masterchain validators must be greater than or equal to the minimum number of validators.
+
+* The minimum number of validators must be no less than 1.
+
+[Parameter #16 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-16)
+
+## Param 17: stake limits [#17]
+
+This parameter represents the stake parameters configuration in the TON Blockchain. In many blockchain systems, especially those using the Proof-of-Stake or Delegated Proof-of-Stake consensus algorithm, cryptocurrency owners native to the network can "stake" their tokens to become validators and earn rewards.
+
+### Configuration parameters [#configuration-parameters]
+
+* `min_stake`: This parameter represents the minimum amount of Gram that an interested party needs to stake to participate in the validation process.
+
+* `max_stake`: This parameter represents the maximum amount of Gram that an interested party can stake.
+
+* `min_total_stake`: This parameter represents the minimum total amount of Gram that the chosen set of validators must hold.
+
+* `max_stake_factor`: This parameter is a multiplier indicating how many times the maximum effective stake (pledge) can exceed the minimum stake sent by any other validator.
+
+[Parameter #17 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-17)
+
+## Param 18: storage prices [#18]
+
+This parameter represents the configuration for determining the prices for data storage on the TON Blockchain. This serves as a measure to prevent spam and encourages network maintenance.
+
+### Dictionary of storage fee parameters [#dictionary-of-storage-fee-parameters]
+
+* `utime_since`: This parameter provides the initial Unix timestamp from which the specified prices apply.
+
+* `bit_price_ps` and `cell_price_ps`: These parameters represent the storage prices for one bit or one cell of information in the main workchains of the TON Blockchain for 65536 seconds.
+
+* `mc_bit_price_ps` and `mc_cell_price_ps`: These parameters represent the storage prices per bit and per cell in the TON masterchain for 65536 seconds.
+
+<Callout>
+  `utime_since` accepts values in the `uint32` data type.
+
+  The rest accept values in the `uint64` data type.
+</Callout>
+
+[Parameter #18 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-18)
+
+## Param 19: global ID [#19]
+
+This parameter stores the network identifier. Blocks and shard states carry the same `global_id`, and validators reject data whose identifier does not match the configured network. Smart contracts can read it with the [`GLOBALID` TVM instruction](https://docs.ton.org/llms/tvm/instructions/content.md).
+
+[Parameter #19 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-19)
+
+## Param 20 and 21: gas prices [#20-and-21]
+
+These parameters define the cost of computations in the TON network. The complexity of any computation is estimated in gas units.
+
+Note: Param 20 defines gas settings for the masterchain; Param 21 defines gas settings for other workchains.
+
+* `flat_gas_limit` and `flat_gas_price`: A certain starting amount of gas is provided at a price of `flat_gas_price` (to offset the costs of launching the TON Virtual Machine).
+
+* `gas_price`: This parameter reflects the price of gas in the network, in nanograms per 65536 gas units.
+
+* `gas_limit`: This parameter represents the maximum amount of gas that can be consumed per transaction.
+
+* `special_gas_limit`: This parameter represents the limit on the amount of gas that can be consumed per transaction of a special (system) contract.
+
+* `gas_credit`: This parameter represents a credit in gas units provided to transactions to process an external message.
+
+* `block_gas_limit`: This parameter represents the maximum amount of gas that can be consumed within a single block.
+
+* `freeze_due_limit` and `delete_due_limit`: Limits of accumulated storage fees (in nanograms) at which a contract is frozen and deleted, respectively.
+
+<Callout>
+  You can find more about `gas_credit` and other parameters in the section of external messages [here](https://docs.ton.org/llms/foundations/messages/external-in/content.md).
+</Callout>
+
+[Parameter #20 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-20) | [Parameter #21 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-21)
+
+## Param 22 and 23: block limits [#22-and-23]
+
+Parameter 22 applies to masterchain blocks, while parameter 23 applies to workchain blocks. They classify block load and limit block bytes, gas, time deltas, collated data, and imported message queue proofs.
+
+### Configuration parameters [#configuration-parameters-1]
+
+* `bytes`: This section sets the limits on the block size in bytes.
+
+* `underload`: Underload is a state when the shard realizes that there is no load and is inclined to merge if a neighboring shard is willing.
+
+* `soft_limit`: Soft limit - when this limit is reached, internal messages stop being processed.
+
+* `hard_limit`: Hard limit - this is the absolute maximum size.
+
+* `gas`: This section sets the limits on the amount of gas that a block can consume. Gas, in the context of blockchain, is an indicator of computational work. The limits on underload, soft and hard limits work the same as for size in bytes.
+
+* `lt_delta`: This section sets the limits on the difference in logical time between the first and last transaction. Logical time is a concept used in the TON Blockchain for ordering events. The limits on underload, soft and hard limits work the same as for size in bytes and gas.
+
+* `collated_data`: The underload, soft, and hard size limits for serialized collated data. Older parameter values omit this field and use the `bytes` limits instead.
+
+* `imported_msg_queue`: The maximum byte size and message count for an imported message queue proof.
+
+<Callout type="note">
+  If a shard has insufficient load and there is an intention to merge with a neighboring shard, the `soft_limit` indicates a threshold. When this threshold is exceeded, internal messages will stop being processed, while external messages will still be handled. External messages will continue to be processed until the total reaches a limit that is equal to half the sum of the `soft_limit` and `hard_limit`, or `(soft_limit + hard_limit) / 2`.
+</Callout>
+
+[Parameter #22 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-22) | [Parameter #23 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-23)
+
+## Param 24 and 25: message price [#24-and-25]
+
+Parameter 24 represents the configuration for the cost of sending messages in the masterchain of the TON Blockchain.
+
+Parameter 25 represents the configuration for the cost of sending messages in all other cases.
+
+### Configuration parameters defining the costs of forwarding [#configuration-parameters-defining-the-costs-of-forwarding]
+
+* `lump_price`: This parameter means the base price for forwarding a message, regardless of its size or complexity.
+
+* `bit_price`: This parameter represents the cost per bit of message forwarding.
+
+* `cell_price`: This parameter reflects the cost of forwarding a message per cell. A cell is the basic unit of data storage on the TON Blockchain.
+
+* `ihr_price_factor`: This is a factor used to calculate the cost of immediate hypercube routing (IHR).
+
+<Callout>
+  IHR is a method of message delivery in the TON Blockchain network, where messages are sent directly to the recipient's shardchain.
+</Callout>
+
+* `first_frac`: This parameter defines the fraction of the remaining amount that will be used for the first transition along the message route.
+
+* `next_frac`: This parameter defines the fraction of the remaining amount that will be used for subsequent transitions along the message route.
+
+[Parameter #24 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-24) | [Parameter #25 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-25)
+
+## Param 28: catchain config [#28]
+
+This parameter provides the configuration for the `Catchain` protocol in the TON Blockchain. `Catchain` is the lowest-level consensus protocol used in the TON to achieve agreement among validators.
+
+### Configuration parameters [#configuration-parameters-2]
+
+* `flags`: A general field that can be used to set various binary parameters. In this case, it equals 0, which means that no specific flags are set.
+
+* `shuffle_mc_validators`: A Boolean value indicating whether to shuffle the masterchain validators or not. If this parameter is set to 1, the validators will be shuffled; otherwise, they will not.
+
+* `mc_catchain_lifetime`: The lifetime of masterchain's `Catchain` groups in seconds.
+
+* `shard_catchain_lifetime`: The lifetime of shardchain's `Catchain` groups in seconds.
+
+* `shard_validators_lifetime`: The lifetime of a shardchain's validators group in seconds.
+
+* `shard_validators_num`: The number of validators in each shardchain validation group.
+
+[Parameter #28 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-28)
+
+## Param 29: consensus config [#29]
+
+This parameter provides the configuration for the consensus protocol above `Catchain` ([Param 28](#28)) in the TON Blockchain. The consensus protocol is a crucial component of a blockchain network: it ensures that all nodes agree on the state of the distributed ledger.
+
+<Callout type="note">
+  `ConfigParam 29` uses the `consensus_config_v4#d9` constructor defined in [`block.tlb`](https://github.com/ton-blockchain/ton/blob/v2026.08/crypto/block/block.tlb#L762-L788). It extends `consensus_config_v3#d8` with a `use_quic:Bool` field, taking 1 bit from `flags`, which shrinks from 7 to 6 bits. It also adds `catchain_max_blocks_coeff:uint32` at the end.
+</Callout>
+
+### Configuration parameters [#configuration-parameters-3]
+
+* `flags`: A general field that can be used to set various binary parameters.
+
+* `use_quic`: A Boolean value indicating whether the legacy Catchain consensus path uses QUIC transport instead of RLDP2. Introduced in `consensus_config_v4#d9`; has the same meaning as the `use_quic` field in [Param 30](#30).
+
+* `new_catchain_ids`: A Boolean value indicating whether to generate new `Catchain` identifiers.
+
+* `round_candidates`: The number of candidates to be considered in each round of the consensus protocol.
+
+* `next_candidate_delay_ms`: The delay in milliseconds before the right to generate a block candidate passes to the next validator.
+
+* `consensus_timeout_ms`: The timeout for block consensus in milliseconds.
+
+* `fast_attempts`: The number of "fast" attempts to reach consensus.
+
+* `attempt_duration`: The duration of each attempt at agreement, in seconds.
+
+* `catchain_max_deps`: The maximum number of dependencies of a Catchain block.
+
+* `max_block_bytes`: The maximum size of a block in bytes.
+
+* `max_collated_bytes`: The maximum size of serialized block correctness proofs in bytes.
+
+* `proto_version`: The protocol version.
+
+* `catchain_max_blocks_coeff`: The coefficient that limits the Catchain block generation rate, as described in [Catchain DoS protection](https://github.com/ton-blockchain/ton/blob/v2026.08/doc/catchain-dos.md).
+
+<Callout type="note">
+  For on-chain values, see [Parameter #29 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-29).
+</Callout>
+
+### On-chain schema [#on-chain-schema]
+
+`ConfigParam 29` is a tagged union: validators must accept all of its constructors, including legacy ones. This ensures that older serialized configurations continue to be valid while newer on-chain values are written using the latest tag.
+
+The constructors defined in [`block.tlb`](https://github.com/ton-blockchain/ton/blob/v2026.08/crypto/block/block.tlb#L762-L788) are:
+
+```tlb
+consensus_config#d6 round_candidates:# { round_candidates >= 1 }
+  next_candidate_delay_ms:uint32 consensus_timeout_ms:uint32
+  fast_attempts:uint32 attempt_duration:uint32 catchain_max_deps:uint32
+  max_block_bytes:uint32 max_collated_bytes:uint32 = ConsensusConfig;
+
+consensus_config_new#d7 flags:(## 7) { flags = 0 } new_catchain_ids:Bool
+  round_candidates:(## 8) { round_candidates >= 1 }
+  next_candidate_delay_ms:uint32 consensus_timeout_ms:uint32
+  fast_attempts:uint32 attempt_duration:uint32 catchain_max_deps:uint32
+  max_block_bytes:uint32 max_collated_bytes:uint32 = ConsensusConfig;
+
+consensus_config_v3#d8 flags:(## 7) { flags = 0 } new_catchain_ids:Bool
+  round_candidates:(## 8) { round_candidates >= 1 }
+  next_candidate_delay_ms:uint32 consensus_timeout_ms:uint32
+  fast_attempts:uint32 attempt_duration:uint32 catchain_max_deps:uint32
+  max_block_bytes:uint32 max_collated_bytes:uint32
+  proto_version:uint16 = ConsensusConfig;
+
+consensus_config_v4#d9 flags:(## 6) { flags = 0 } use_quic:Bool new_catchain_ids:Bool
+  round_candidates:(## 8) { round_candidates >= 1 }
+  next_candidate_delay_ms:uint32 consensus_timeout_ms:uint32
+  fast_attempts:uint32 attempt_duration:uint32 catchain_max_deps:uint32
+  max_block_bytes:uint32 max_collated_bytes:uint32
+  proto_version:uint16 catchain_max_blocks_coeff:uint32 = ConsensusConfig;
+
+_ ConsensusConfig = ConfigParam 29;
+```
+
+<Callout>
+  `consensus_config_v4#d9` was introduced together with the [Catchain 2.0 / Simplex](https://github.com/ton-blockchain/simplex-docs/blob/main/Simplex.md) migration tracked by [Param 30](#30).
+
+  The `use_quic` toggle in Param 29 controls the transport for the legacy Catchain path; the `use_quic` toggle in Param 30 controls the transport for the new Simplex path. They are configured independently.
+</Callout>
+
+[Parameter #29 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-29)
+
+## Param 30: consensus extension [#30]
+
+<Callout type="note">
+  * [TON v2026.03](https://github.com/ton-blockchain/ton/releases/tag/v2026.03): `ConfigParam 30` introduced on testnet.
+  * [TON v2026.04](https://github.com/ton-blockchain/ton/releases/tag/v2026.04): `ConfigParam 30` enabled on mainnet.
+</Callout>
+
+This parameter configures [Catchain 2.0](https://github.com/ton-blockchain/simplex-docs/blob/main/Simplex.md) — the Simplex-based consensus protocol that succeeds the original Catchain. The settings are optional and can be supplied independently for each chain. Block-size limits are not duplicated here: the node continues to read `max_block_bytes` and `max_collated_bytes` from [`ConfigParam 29`](#29).
+
+[`crypto/block/block.tlb`](https://github.com/ton-blockchain/ton/blob/v2026.08/crypto/block/block.tlb#L790-L800) defines the following schema:
+
+```tlb
+simplex_config#21 flags:(## 7)
+  use_quic:Bool
+  target_rate_ms:uint32
+  slots_per_leader_window:uint32
+  first_block_timeout_ms:uint32
+  max_leader_window_desync:uint32
+  = NewConsensusConfig;
+
+simplex_config_v2#22 flags:(## 5)
+  protocol_version:(## 2)
+  use_quic:Bool
+  slots_per_leader_window:uint32
+  noncritical_params:(HashmapE 8 uint32)
+  = NewConsensusConfig;
+
+new_consensus_config_all#10
+  mc:(Maybe ^NewConsensusConfig)
+  shard:(Maybe ^NewConsensusConfig)
+  = NewConsensusConfigAll;
+
+_ NewConsensusConfigAll = ConfigParam 30;
+```
+
+The `simplex_config_v2#22` constructor moves noncritical configuration parameters into a sparse dictionary. There are 2 optional references in `new_consensus_config_all#10`. If a reference is absent, the pre-2.0 Catchain configuration remains active for the corresponding class of chains:
+
+| Field   | Type                        | Meaning                                                 |
+| ------- | --------------------------- | ------------------------------------------------------- |
+| `mc`    | `Maybe ^NewConsensusConfig` | Config for the masterchain (`workchain = -1`)           |
+| `shard` | `Maybe ^NewConsensusConfig` | Config for shardchains (all non-masterchain workchains) |
+
+The `NewConsensusConfig` has two constructors:
+
+* `simplex_config#21` is the legacy fixed-layout format; scheduled for removal.
+* `simplex_config_v2#22` is the modern extensible format, which supports arbitrary `noncritical_params` without changes to the `block.tlb` layout.
+
+### Configuration parameters of `simplex_config_v2` [#configuration-parameters-of-simplex_config_v2]
+
+* `flags`: A reserved 5-bit field for miscellaneous binary parameters.
+* `protocol_version`: Selects protocol behaviors within the Simplex implementation.
+* `use_quic`: Whether the protocol uses QUIC instead of RLDP2.
+* `slots_per_leader_window`: The number of consecutive slots assigned to 1 leader.
+* `noncritical_params`: A `HashmapE 8 uint32` map from parameter IDs to raw 32-bit values.
+
+Inherited from [Param 29](#29):
+
+* `max_block_bytes` — maximum block size.
+* `max_collated_bytes` — maximum size of serialized block correctness proofs.
+
+The `noncritical_params` dictionary contains adjustable timing and DoS-protection parameters that can be changed via a config update without altering the `block.tlb` layout:
+
+* The key is an 8-bit parameter ID.
+* The value is always a raw 32-bit word.
+* Unknown IDs are ignored by the current implementation.
+* Missing IDs use default values.
+* Duration-like parameters store milliseconds directly.
+* Floating-point parameters store `float32` bits according to the [IEEE-754](https://en.wikipedia.org/wiki/IEEE_754) standard in a `uint32` value. The loader then reinterprets these bits as a floating-point numeric value.
+
+IDs from `0` through `16` are recognized and supported. Missing IDs use the defaults shown below — the explorer shows which [IDs are present on-chain](https://actonscan.com/config?network=mainnet#config-parameter-30).
+
+| ID   | Name                                   | Stored as                  | Default                  | Meaning                                                                                                    |
+| ---- | -------------------------------------- | -------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `0`  | `target_rate`                          | `uint32` milliseconds      | `2400 ms`                | Target slot or block interval; used for leader pacing, block production timing, and skip scheduling.       |
+| `1`  | `first_block_timeout`                  | `uint32` milliseconds      | `1000 ms`                | Base timeout before skip voting starts for the first missing block in a leader window.                     |
+| `2`  | `first_block_timeout_multiplier`       | `float32` bits in `uint32` | `1.2`                    | Multiplier applied to `first_block_timeout` after a window that had skips.                                 |
+| `3`  | `first_block_timeout_cap`              | `uint32` milliseconds      | `100,000 ms`             | Cap for the adaptive `first_block_timeout` growth.                                                         |
+| `4`  | `candidate_resolve_timeout`            | `uint32` milliseconds      | `1000 ms`                | Initial timeout for candidate or notarization resolution requests.                                         |
+| `5`  | `candidate_resolve_timeout_multiplier` | `float32` bits in `uint32` | `1.2`                    | Backoff multiplier for candidate resolution retries.                                                       |
+| `6`  | `candidate_resolve_timeout_cap`        | `uint32` milliseconds      | `10,000 ms`              | Cap for candidate resolution timeout growth.                                                               |
+| `7`  | `candidate_resolve_cooldown`           | `uint32` milliseconds      | `10 ms`                  | Cooldown between candidate resolution attempts.                                                            |
+| `8`  | `standstill_timeout`                   | `uint32` milliseconds      | `10,000 ms`              | No-progress timeout before standstill recovery or rebroadcast logic triggers.                              |
+| `9`  | `standstill_max_egress_bytes_per_s`    | `uint32`                   | `6,553,600` (`50 << 17`) | Egress rate cap used during standstill rebroadcast.                                                        |
+| `10` | `max_leader_window_desync`             | `uint32`                   | `250`                    | Maximum tolerated future leader-window distance for inbound Simplex traffic.                               |
+| `11` | `bad_signature_ban_duration`           | `uint32` milliseconds      | `5000 ms`                | Temporary ban duration after receiving bad signatures from a peer.                                         |
+| `12` | `candidate_resolve_rate_limit`         | `uint32`                   | `10`                     | Per-peer rate limit for candidate resolution requests.                                                     |
+| `13` | `min_block_interval`                   | `uint32` milliseconds      | `0 ms`                   | Minimum interval between parent block time and the next locally generated block.                           |
+| `14` | `no_empty_blocks_on_error_timeout`     | `uint32` milliseconds      | `15,000 ms`              | How long empty-block fallback is allowed after the last finalized block when collation fails or times out. |
+| `15` | `certificate_gossip_neighbors`         | `uint32`                   | `20`                     | Number of randomly selected peers that receive each obtained consensus certificate.                        |
+| `16` | `standstill_min_egress_bytes_per_s`    | `uint32`                   | `131,072` (`1 << 17`)    | Minimum egress rate used when rebroadcasting consensus data during standstill recovery.                    |
+
+<Callout type="note">
+  In the mainnet config, `target_rate` is set to 400 ms, ensuring [sub-second finality](https://docs.ton.org/llms/subsecond/content.md).
+</Callout>
+
+[Parameter #30 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-30)
+
+## Param 31: fee-exempt contracts [#31]
+
+This parameter represents the configuration of smart contract addresses from which no fees are charged for either gas or storage, and where **tick-tock** transactions can be created. The list usually includes governance contracts. The parameter is presented as a binary tree structure — a tree (HashMap 256), where the keys are a 256-bit representation of the address. Only addresses in the masterchain can be present in this list.
+
+Validators classify an account as special when it resides in the masterchain and its address appears in this parameter. The [configuration smart contract](#0) and the [elector smart contract](#1) are also special, even when their addresses do not appear in parameter `31`.
+
+Every basechain account and every other masterchain account is non-special (regular). Only special accounts receive the protocol privileges associated with this classification, including permission to change public libraries.
+
+[Parameter #31 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-31)
+
+## Param 32, 34, and 36: validator lists [#32-and-34-and-36]
+
+These parameters store validator sets from the previous (`32`), current (`34`), and next (`36`) election rounds. Parameter 36 is set from the end of an election until the start of its round — it is not available at other times.
+
+### Configuration parameters [#configuration-parameters-4]
+
+* `utime_since` and `utime_until`: These parameters provide the time period during which these validators are active.
+
+* `total` and `main`: These parameters provide the total number of validators and the number of validators validating the masterchain in the network.
+
+* `total_weight`: This adds up the weights of the validators.
+
+* `list`: A dictionary keyed by validator index. Each value contains the validator's public key, weight, and optional [ADNL](https://docs.ton.org/llms/foundations/network/adnl/content.md) address.
+
+[Parameter #32 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-32) | [Parameter #34 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-34) | [Parameter #36 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-36)
+
+## Param 33, 35, and 37: temporary validator lists [#33-and-35-and-37]
+
+<Callout type="danger">
+  Removed in [TON v2026.10](https://github.com/ton-blockchain/ton/releases/tag/v2026.10).
+</Callout>
+
+These parameters were the temporary counterparts of parameters [32, 34, and 36](#32-and-34-and-36). They used the same validator sets schema for the previous (`33`), current (`35`), and next (`37`) election rounds.
+
+## Param 39: temporary validator keys [#39]
+
+This parameter maps permanent validator key hashes to signed temporary-key certificates. Each certificate records an ADNL address, temporary public key, sequence number, expiration time, and validator signature.
+
+[Parameter #39 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-39)
+
+## Param 40: misbehavior punishment [#40]
+
+This parameter defines the structure of the configuration for punishment for improper behavior (non-validation). In the absence of the parameter, the default fine size is 101 Gram.
+
+### Configuration parameters [#configuration-parameters-5]
+
+`MisbehaviourPunishmentConfig`: This data structure defines how improper behavior in the system is punished.
+
+It contains several fields:
+
+* `default_flat_fine`: This part of the fine does not depend on the stake size.
+
+* `default_proportional_fine`: This part of the fine is proportional to the validator's stake size.
+
+* `severity_flat_mult`: This is the multiplier applied to the `default_flat_fine` value for significant violations by the validator.
+
+* `severity_proportional_mult`: This is the multiplier applied to the `default_proportional_fine` value for significant violations by the validator.
+
+* `unpunishable_interval`: This parameter represents the period during which offenders are not punished to eliminate temporary network problems or other anomalies.
+
+* `long_interval`, `long_flat_mult`, `long_proportional_mult`: These parameters define a "long" period of time and multipliers for flat and proportional fines for improper behavior.
+
+* `medium_interval`, `medium_flat_mult`, `medium_proportional_mult`: Similarly, they define a "medium" period of time and multipliers for flat and proportional fines for improper behavior.
+
+[Parameter #40 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-40)
+
+## Param 43: account and message limits [#43]
+
+This parameter imposes [various limits](https://docs.ton.org/llms/foundations/limits/content.md) on account state, messages, public libraries, and TVM data. New fields are added over time — fields absent from an older on-chain constructor tag use node defaults.
+
+### Configuration parameters [#configuration-parameters-6]
+
+* `max_msg_bits`: Maximum message size in bits.
+
+* `max_msg_cells`: Maximum number of cells a message can occupy.
+
+* `max_library_cells`: Maximum number of cells that can be used for library cells.
+
+* `max_vm_data_depth`: Maximum [cell depth](https://docs.ton.org/llms/foundations/serialization/cells/content.md) in messages and account state.
+
+* `max_ext_msg_size`: Maximum serialized external message size in bytes.
+
+* `max_ext_msg_depth`: Maximum cell depth of an external message.
+
+* `max_acc_state_cells` and `max_mc_acc_state_cells`: Maximum number of cells in an account state outside and inside the masterchain, respectively.
+
+* `max_acc_public_libraries`: Maximum number of public libraries in an account state.
+
+* `defer_out_queue_size_limit`: Outbound queue size threshold used to defer message processing during collation.
+
+* `max_msg_extra_currencies`: Maximum number of nonzero extra currencies in a message.
+
+* `max_acc_fixed_prefix_length`: Maximum fixed address-prefix length accepted for an account.
+
+* `acc_state_cells_for_storage_dict`: Account-state cell threshold for storing its hash in storage statistics.
+
+* `max_transaction_library_loads`: Optional maximum number of public-library loads during 1 transaction. An absent value leaves the number unlimited.
+
+* `max_total_msg_bits` and `max_total_msg_cells`: Maximum aggregate size of messages created during 1 transaction.
+
+* `out_msg_queue_size_hard_limit`: Maximum number of messages in a shard's outbound queue. Excess messages enter the [dispatch queue](https://docs.ton.org/llms/foundations/messages/overview/content.md).
+
+  <Callout type="note">
+    When the outbound queue exceeds half the `out_msg_queue_size_hard_limit`, a shard cannot set `want_merge`, yet forced merges required by [parameter 12](#12) remain possible. A queue can exceed this limit after a forced shard merge. A queue already above the limit may persist, but cannot grow beyond the previous state's queue size.
+  </Callout>
+
+* `out_msg_queue_size_soft_limit`: Threshold above which the previous state's outbound queue size permits deferring all newly created messages, including the first message of a transaction and messages from governance accounts.
+
+  <Callout type="note">
+    Processing the dispatch queue before internal messages is already not required when the queue size exceeds the `defer_out_queue_size_limit`, which defaults to 256.
+  </Callout>
+
+<Callout type="note">
+  [`SizeLimitsConfig`](https://github.com/ton-blockchain/ton/blob/v2026.10/crypto/block/mc-config.h#L394-L421) sets default values for missing fields. For detailed limits, refer to the [blockchain limits page](https://docs.ton.org/llms/foundations/limits/content.md).
+</Callout>
+
+[Parameter #43 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-43)
+
+## Param 44: suspended addresses [#44]
+
+This parameter defines the list of suspended addresses, which cannot be initialized until `suspended_until`. It only applies to yet uninitiated accounts. This is a measure for stabilizing the tokenomics (limiting early miners). If not set, there are no limitations. Each address is represented as an end node in this tree, and the tree-like structure allows efficient checking of whether an address is in the list.
+
+<Callout>
+  The stabilization of the tokenomics is further described in the [official report](https://t.me/tonblockchain/178) of the `@tonblockchain` Telegram channel.
+</Callout>
+
+[Parameter #44 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-44)
+
+## Param 45: precompiled contracts [#45]
+
+The list of precompiled contracts is stored in the masterchain config:
+
+```tlb
+precompiled_smc#b0 gas_usage:uint64 = PrecompiledSmc;
+precompiled_contracts_config#c0 list:(HashmapE 256 PrecompiledSmc) = PrecompiledContractsConfig;
+_ PrecompiledContractsConfig = ConfigParam 45;
+```
+
+More details about precompiled contracts are on [this page](https://docs.ton.org/llms/foundations/precompiled/content.md).
+
+[Parameter #45 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-45)
+
+## Param 46: validator registry [#46]
+
+This parameter configures the validator registry that assigns collators to validators.
+
+* `contract_address`: The masterchain address of the registry smart contract. The contract must also be listed as fundamental in parameter 31.
+
+* `max_collators_per_validator`: The maximum number of collator entries that a node reads for 1 validator.
+
+* `new_code_hash`: An optional replacement code hash recorded for a registry upgrade.
+
+[Parameter #46 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-46)
+
+## Param 71 - 73: outbound bridges [#71-and-72-and-73]
+
+This parameter pertains to bridges for wrapping Gram in other networks:
+
+* ETH-TON **(71)**
+* BNB-TON **(72)**
+* Polygon-TON **(73)**
+
+### Configuration parameters [#configuration-parameters-7]
+
+* `bridge_address`: This is the bridge contract address that accepts Grams to issue wrapped Grams in other networks.
+
+* `oracle_multisig_address`: This is the bridge management wallet address. A multisig wallet is a type of digital wallet that requires signatures from multiple parties to authorize a transaction. It is often used to increase security. The oracles act as the parties.
+
+* `oracles`: List of oracles in the form of a tree `id->address`
+
+* `external_chain_address`: This is the bridge contract address in the corresponding external blockchain.
+
+[Parameter #71 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-71) | [Parameter #72 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-72) | [Parameter #73 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-73)
+
+## Param 79, 81, and 82: inbound bridges [#79-and-81-and-82]
+
+This parameter relates to bridges for wrapping tokens from other networks into tokens on the TON network:
+
+* ETH-TON **(79)**
+* BNB-TON **(81)**
+* Polygon-TON **(82)**
+
+### Configuration parameters [#configuration-parameters-8]
+
+* `bridge_address` and `oracles_address`: These are the blockchain addresses of the bridge and the bridge management contract (oracles multisig), respectively.
+
+* `oracles`: List of oracles in the form of a tree `id->address`
+
+* `state_flags`: State flag. This parameter is responsible for enabling/disabling separate bridge functions.
+
+* `prices`: This parameter contains a list or dictionary of prices for different operations or fees associated with the bridge, such as `bridge_burn_fee`, `bridge_mint_fee`, `wallet_min_tons_for_storage`, `wallet_gas_consumption`, `minter_min_tons_for_storage`, `discover_gas_consumption`.
+
+* `external_chain_address`: The bridge contract address in another blockchain.
+
+[Parameter #79 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-79) | [Parameter #81 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-81) | [Parameter #82 on mainnet](https://actonscan.com/config?network=mainnet#config-parameter-82)
+
+## Negative parameters [#negative-parameters]
+
+Validators enforce TL-B validity only for configuration parameters with non-negative indices. Values with negative indices are **not** validated against a specific `ConfigParam i` type. These values are also referred to as negative parameters or *extension slots*.
+
+Extension slots are implementation-specific, and their meaning comes from the contracts that read them rather than from `block.tlb` — extension slots are absent from it.
+
+The following table lists known named extension slots:
+
+| Index                   | Purpose                                                                                                        |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `-10000`                | Testnet slot controlled by a TON Config Parameter Ownership non-fungible token (NFT).                          |
+| `-1337`                 | Testnet scratch slot for configuration proposals and voting.                                                   |
+| `-1306` through `-1299` | Testnet proposal slots containing parameter 16-shaped validator limits with maximum counts from 31 through 38. |
+| `-1025`                 | Second owner-controlled custom configuration slot.                                                             |
+| `-1024`                 | First owner-controlled custom configuration slot.                                                              |
+| `-1003`                 | Additional public keys that authorize configuration contract actions.                                          |
+| `-1002`                 | Disables signed external votes for configuration proposals when present.                                       |
+| `-1001`                 | Code used to upgrade the elector smart contract.                                                               |
+| `-1000`                 | Code used to upgrade the configuration smart contract.                                                         |
+| `-999`                  | Master public key that authorizes configuration contract actions.                                              |
+| `-236`                  | Testnet faucet contract for the ECHIDNA extra currency.                                                        |
+| `-137`                  | Testnet scratch slot for signed configuration updates.                                                         |
+| `-133`                  | Testnet governance slot containing a parameter 16-shaped value with `max_validators` set to `0`.               |
+| `-123`                  | Shared [WalletTg][tgw] contract bytecode used by the Telegram's [native Gram wallet][tgm].                     |
+| `-90`                   | Validator participation settings for BTC Teleport governance.                                                  |
+| `-80`                   | Testnet TON DNS domain denylist.                                                                               |
+| `-79`                   | Legacy fallback configuration for Ethereum jetton bridge contracts.                                            |
+| `-72`                   | Legacy fallback configuration for BNB Smart Chain bridge contracts.                                            |
+| `-71`                   | Legacy fallback configuration for Ethereum bridge contracts.                                                   |
+| `-41`                   | Legacy full-collated-data flag and configured collator list.                                                   |
+| `-13`                   | Default activation timestamp for legacy restricted wallet contracts.                                           |
+| `-1`                    | Address of the testnet NFT collection that represents ownership of configuration slots.                        |
+
+[tgw]: https://docs.ton.org/llms/contracts/standard/wallets/telegram/overview/content.md
+
+[tgm]: https://docs.ton.org/llms/onboarding/wallet-apps/telegram/content.md
+
+<Callout type="note">
+  Not every slot appears on every network or at every block. Inspect active slots in [mainnet](https://actonscan.com/config?network=mainnet) and [testnet](https://actonscan.com/config?network=testnet).
+</Callout>
+
+## Reference [#reference]
+
+Source code:
+
+* [`mc-config.h`](https://github.com/ton-blockchain/ton/blob/v2026.10/crypto/block/mc-config.h)
+* [`block.tlb`](https://github.com/ton-blockchain/ton/blob/v2026.10/crypto/block/block.tlb)
+
+Original descriptions, which may be limited or outdated with respect to source code:
+
+* [The Open Network Whitepaper](https://docs.ton.org/llms/foundations/whitepapers/ton/content.md)
+* [Telegram Open Network Blockchain](https://docs.ton.org/llms/foundations/whitepapers/tblkch/content.md)
